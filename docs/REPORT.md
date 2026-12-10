@@ -111,7 +111,7 @@ Chrome의 h2 순서 그대로 업스트림에 전달한다.
       "device": "",
       "device_model_name": "",
       "os_version": "",
-      "client_build_number": 671535,
+      "client_build_number": 690964,
       "release_channel": "stable",
       "system_locale": "ko-KR",
       "client_launch_id": "...",
@@ -497,8 +497,11 @@ X11 선택 영역을 잡았다가 클립보드 매니저에 넘긴다. GTK도 �
   `native_build_number`는 `window.DiscordNative`가 있을 때만 채워지는
   데스크톱 전용 필드였고, 웹은 `device_model_name: ""`을 보내며,
   `client_build_number`는 `GLOBAL_ENV.BUILD_NUMBER`(웹 빌드)였다. 이에 맞춰
-  빌드 번호를 671535로 바꾸고 `device_model_name`을 추가했으며 `os_version`을
-  UA 파서 값(Linux는 `""`)으로 맞췄다.
+  빌드 번호를 웹 빌드로 바꾸고 `device_model_name`을 추가했으며 `os_version`을
+  UA 파서 값(Linux는 `""`)으로 맞췄다. 이후 웹 빌드가 올라갈 때마다 낡은 값이
+  남지 않도록 시작 시 `discord.com/app`에서 다시 읽고, 실패하면 config 캐시와
+  내장 폴백(690964)을 쓴다. 함께 익명 쿠키와 experiments fingerprint,
+  READY의 installation id를 `session.json`(0600)에 보관해 재사용한다.
 - 프록시 경유 RESUME을 로컬 TLS 서버 두 개로 확인했다. `X-Spoof-Host`가
   샤드 호스트를 지정하면 연결이 그 호스트로 가고, 헤더는 업스트림에 남지
   않는다. `discord.gg`가 아닌 호스트는 거부된다(Go 단위 테스트 포함).

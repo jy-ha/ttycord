@@ -203,6 +203,11 @@ Only the focused split pane is loaded at startup; other panes load when focused.
   after 15 s triggers a gateway probe and a quiet refresh of visible channels.
   Connect and `HELLO` timeouts are 20 s, and a 5 s watchdog reconnects a socket
   that produces no payloads for 90 s.
+- **Session continuity**: `discord.com/app` sets anonymous cookies
+  (`__dcfduid`, `__sdcfduid`, `_cfuvid`), and Discord's experiments endpoint
+  issues an anonymous `X-Fingerprint`. ttycord keeps both, learns the
+  `installation_id` from the gateway READY payload, and reuses them like the web
+  client does. They live in `~/.config/ttycord/session.json` with mode `0600`.
 - **TLS fingerprint**: the Go helper in `spoof-proxy/` listens on loopback and
   makes only the upstream connections with `bogdanfinn/tls-client` using a
   Chrome 154 profile. REST uses HTTP/2; the Gateway WebSocket is proxied over
@@ -212,7 +217,8 @@ Only the focused split pane is loaded at startup; other panes load when focused.
 
 - Tokens are never printed in full in logs, errors or the UI.
 - The local leveldb store is read only.
-- Saved token files are mode `0600`.
+- Saved token files are mode `0600`. The session cache stores only anonymous
+  cookies and identifiers, never the auth token.
 - `me --json` prints the raw Discord user object and may include private fields
   such as an email address. Review it before sharing.
 - Message content is never sent anywhere except Discord.
@@ -239,11 +245,13 @@ Only the focused split pane is loaded at startup; other panes load when focused.
   `DISCORD_CLIENT_BUILD_NUMBER`. A stale build number is a plausible reason for
   Discord invalidating the token, so keep ttycord updated and restart it after a
   Discord web build bump.
+- The session cache above reduces obvious fingerprint mismatches but cannot
+  guarantee that Discord will not act on unofficial client use.
 
 ## Development
 
 ```bash
-npm test                 # offline test suite (341 tests)
+npm test                 # offline test suite (358 tests)
 npm run dump             # render the TUI to text
 npm run build:proxy      # build the Go TLS helper
 ```

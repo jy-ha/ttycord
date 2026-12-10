@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { Gateway, closeReason, isFatalCloseCode } from '../src/protocol/gateway.js';
+import { noteReadySession } from '../src/session.js';
 
 test('fatal close codes are classified', () => {
   assert.equal(isFatalCloseCode(4004), true);
@@ -24,6 +25,19 @@ test('HELLO triggers IDENTIFY', () => {
   assert.equal(sent[0].d.token, 'tok');
   assert.equal(sent[0].d.capabilities, 8701);
   assert.equal(sent[0].d.compress, false);
+  gateway.close();
+});
+
+test('IDENTIFY reuses the installation id learned from READY', () => {
+  noteReadySession({ apex_experiments: { installation: 'installation-id-123' } });
+  const gateway = new Gateway({ token: 'tok' });
+  const sent = [];
+  gateway.send = (payload) => {
+    sent.push(payload);
+    return true;
+  };
+  gateway.handlePayload({ op: 10, d: { heartbeat_interval: 60_000 } });
+  assert.equal(sent[0].d.properties.installation_id, 'installation-id-123');
   gateway.close();
 });
 

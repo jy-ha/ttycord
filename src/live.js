@@ -9,6 +9,7 @@
 import { EventEmitter } from 'node:events';
 
 import { Gateway } from './protocol/gateway.js';
+import { noteReadySession, saveSession } from './session.js';
 
 const TYPING_TTL = 10_000;
 const ACK_THROTTLE = 2_000;
@@ -144,6 +145,10 @@ export class LiveSession extends EventEmitter {
   }
 
   handleReady(data) {
+    if (noteReadySession(data)) {
+      saveSession();
+      this.debug?.('session installation id captured from READY');
+    }
     this.user = data.user || null;
     this.guilds = Array.isArray(data.guilds) ? data.guilds : [];
     this.privateChannels = Array.isArray(data.private_channels) ? data.private_channels : [];

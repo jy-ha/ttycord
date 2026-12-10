@@ -9,6 +9,13 @@ import { LiveSession } from './live.js';
 import { spoofEnabled, startSpoofProxy } from './spoof.js';
 import { CLIENT_BUILD_NUMBER, USER_AGENT, acceptLanguage } from './protocol/properties.js';
 import { orderGuilds } from './protocol/guild-order.js';
+import {
+  captureCookies,
+  describeSession,
+  loadSession,
+  refreshSession,
+  saveSession,
+} from './session.js';
 import { clearConfig, configPath, loadConfig, saveConfig } from './store.js';
 import { dumpRender, debugLogger, runTui } from './tui/index.js';
 import {
@@ -137,21 +144,50 @@ async function ensureSpoof(debug) {
  * request goes out. Never fatal: a failed lookup falls back to the cached or
  * baked-in value.
  */
-async function refreshIdentity(debug) {
+async function refreshIdentity(debug, restOrigin = '') {
+  loadSession();
   try {
-    await refreshClientBuildNumber({ debug });
+    // Prefer the local TLS helper for these anonymous bootstraps too; its
+    // loopback origin maps straight onto discord.com.
+    await refreshClientBuildNumber({
+      debug,
+      appUrl: restOrigin ? `${restOrigin}/app` : undefined,
+      onResponse: (response, url) => captureCookies(response, url),
+    });
+    await refreshSession({
+      debug,
+      url: restOrigin
+        ? `${restOrigin}/api/v9/experiments?with_guild_experiments=true`
+        : undefined,
+    });
   } catch (error) {
-    debug?.(`client build number refresh failed: ${error.message}`);
+    debug?.(`identity refresh failed: ${error.message}`);
   }
+  // Cache cookies/identifiers so the next start does not look brand new.
+  saveSession();
 }
 
-async function connect(values, debug) {
+/**
+ * Start the Chrome TLS helper when the user has not disabled it. Every command
+ * that presents the token should use the returned base URL, otherwise the
+ * request pairs a Chrome User-Agent with Node's TLS handshake.
+ */
+async function apiTransport(values, debug) {
   const spoof = spoofEnabled({ spoof: values.spoof, noSpoof: values['no-spoof'] })
     ? await ensureSpoof(debug)
     : null;
   // The helper is a transparent egress proxy, so the API path still belongs to
   // the client: swap only the origin.
-  const baseUrl = spoof ? `${spoof.restUrl}/api/v9` : undefined;
+  await refreshIdentity(debug, spoof?.restUrl || '');
+  return {
+    spoof,
+    baseUrl: spoof ? `${spoof.restUrl}/api/v9` : undefined,
+    gatewayUrl: spoof?.gatewayUrl || null,
+  };
+}
+
+async function connect(values, debug) {
+  const { baseUrl, gatewayUrl } = await apiTransport(values, debug);
   const resolved = await resolveToken({
     token: values.token,
     fromLocal: true,
@@ -163,7 +199,7 @@ async function connect(values, debug) {
     token: resolved.token,
     debug,
     baseUrl,
-    gatewayUrl: spoof?.gatewayUrl || null,
+    gatewayUrl,
   });
   await client.login();
   return { client, resolved };
@@ -188,13 +224,15 @@ function formatMessage(client, message) {
 
 // ---------------------------------------------------------------- commands
 async function cmdLogin(values, debug) {
+  const { baseUrl, gatewayUrl } = await apiTransport(values, debug);
   const resolved = await resolveToken({
     token: values.token,
     fromLocal: true,
     validate: !values['no-validate'],
     debug,
+    baseUrl,
   });
-  const client = new DiscordClient({ token: resolved.token, debug });
+  const client = new DiscordClient({ token: resolved.token, debug, baseUrl, gatewayUrl });
   const me = await client.login();
   saveConfig({
     token: resolved.token,
@@ -215,11 +253,13 @@ function cmdLogout() {
 
 async function cmdToken(values, debug) {
   if (values.token || process.env.DISCORD_TOKEN) {
+    const { baseUrl } = await apiTransport(values, debug);
     const resolved = await resolveToken({
       token: values.token,
       fromLocal: false,
       validate: !values['no-validate'],
       debug,
+      baseUrl,
     });
     console.log(`Source: ${resolved.source}`);
     console.log(`Token: ${redactToken(resolved.token)} (${resolved.token.length} chars)`);
@@ -233,11 +273,13 @@ async function cmdToken(values, debug) {
     if (config.username) console.log(`User: ${config.globalName || config.username} (${config.userId})`);
     return;
   }
+  const { baseUrl } = await apiTransport(values, debug);
   const resolved = await resolveToken({
     token: values.token,
     fromLocal: true,
     validate: !values['no-validate'],
     debug,
+    baseUrl,
   });
   console.log(`Source: ${resolved.source}${resolved.dir ? ` (${resolved.dir})` : ''}`);
   console.log(`Token: ${redactToken(resolved.token)} (${resolved.token.length} chars)`);
@@ -421,6 +463,11 @@ async function cmdDoctor(values, debug) {
   console.log(`Token: ${redactToken(resolved.token)} (${resolved.source})`);
   printUser(client.me);
   console.log(`Client build: ${CLIENT_BUILD_NUMBER}`);
+  const session = describeSession();
+  console.log(
+    `Session: cookies ${session.cookies}, fingerprint ${session.fingerprint ? 'yes' : 'no'}, ` +
+      `installation id ${session.installationId ? 'yes' : 'no'}`,
+  );
 
   const guilds = await client.loadGuilds();
   const dms = await client.loadDms();
@@ -514,11 +561,6 @@ export async function main(argv = process.argv.slice(2)) {
   const debug = debugLogger(values.debug);
 
   try {
-    // Everything that talks to Discord needs the current build number. The
-    // offline preview and logout never touch the network.
-    if (command !== 'logout' && !(command === 'tui' && values.dump)) {
-      await refreshIdentity(debug);
-    }
     switch (command) {
       case 'tui':
         await cmdTui(values, debug);

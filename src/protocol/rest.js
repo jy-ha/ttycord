@@ -16,6 +16,7 @@ import {
   secChUa,
   timezone,
 } from './properties.js';
+import { cookieHeader, sessionHeaders } from '../session.js';
 import { sleep } from '../util.js';
 
 export class DiscordError extends Error {
@@ -80,6 +81,12 @@ export function discordHeaders({
   if (!/^(GET|HEAD)$/i.test(method)) {
     headers.Origin = 'https://discord.com';
   }
+  // Continuity with the anonymous web session: the cookies Discord set on
+  // /app and the installation id learned from READY. Both are optional and
+  // simply omitted on a first run.
+  const cookie = cookieHeader();
+  if (cookie) headers.Cookie = cookie;
+  Object.assign(headers, sessionHeaders());
   return headers;
 }
 

@@ -40,10 +40,16 @@ export function parseBuildNumber(text) {
 export async function fetchBuildNumber({
   fetchImpl = globalThis.fetch,
   timeout = FETCH_TIMEOUT,
+  // Callers that already started the TLS helper pass its loopback URL so this
+  // anonymous fetch also carries the Chrome handshake.
+  appUrl = APP_URL,
+  // Lets the caller capture the anonymous session cookies Discord sets on the
+  // same response, so the login-page fetch does double duty.
+  onResponse = null,
 } = {}) {
   if (typeof fetchImpl !== 'function') return 0;
   try {
-    const response = await fetchImpl(APP_URL, {
+    const response = await fetchImpl(appUrl, {
       headers: {
         'User-Agent': USER_AGENT,
         Accept: 'text/html,application/xhtml+xml',
@@ -52,6 +58,11 @@ export async function fetchBuildNumber({
       redirect: 'follow',
       signal: AbortSignal.timeout(timeout),
     });
+    try {
+      onResponse?.(response, appUrl);
+    } catch {
+      /* cookie capture must never break startup */
+    }
     if (!response.ok) return 0;
     return parseBuildNumber(await response.text());
   } catch {
@@ -67,6 +78,8 @@ export async function refreshClientBuildNumber({
   fetchImpl = globalThis.fetch,
   debug = null,
   persist = true,
+  onResponse = null,
+  appUrl = undefined,
 } = {}) {
   const forced = Number(process.env.DISCORD_CLIENT_BUILD_NUMBER);
   if (Number.isInteger(forced) && forced > 0) {
@@ -76,7 +89,7 @@ export async function refreshClientBuildNumber({
   }
 
   const config = loadConfig();
-  const live = await fetchBuildNumber({ fetchImpl });
+  const live = await fetchBuildNumber({ fetchImpl, onResponse, appUrl });
   if (live > 0) {
     setClientBuildNumber(live);
     if (persist && Number(config?.clientBuildNumber) !== live) {

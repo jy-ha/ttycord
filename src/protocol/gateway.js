@@ -9,6 +9,7 @@
 import { EventEmitter } from 'node:events';
 
 import { GATEWAY_URL, identifyProperties } from './properties.js';
+import { identifySessionProperties } from '../session.js';
 
 const RECONNECT_DELAYS = [1, 2, 3, 5, 8, 13, 20, 30];
 
@@ -261,7 +262,9 @@ export class Gateway extends EventEmitter {
       d: {
         token: this.token,
         capabilities: this.capabilities,
-        properties: this.properties,
+        // The installation id arrives with READY and is reused from then on,
+        // so re-identify with the freshest value instead of the constructor one.
+        properties: { ...this.properties, ...identifySessionProperties() },
         compress: false,
         presence: this.presence,
       },
