@@ -175,7 +175,7 @@ BCP-47 태그(`ko-KR`)를 쓰고, `X-Discord-Locale`은 Discord 자체 열거형
 | `User-Agent` | Chrome/152 Windows | Chrome/154 Linux | 동일 (OS 차이) |
 | `Sec-Fetch-Mode: websocket` | 있음 | 있음 | 동일 |
 | `Accept` (핸드셰이크) | 없음 | 없음 (프록시가 제거) | 동일 |
-| `capabilities` | 8701 | **8701** | 동일 |
+| `capabilities` | 8701 | **8445** | `AuthTokenRefresh`만 의도적 제외 |
 | `compress` | `false` (미설정) | `false` | 동일 |
 | `large_threshold` | 없음(0, omitempty) | 없음 | 동일 |
 | `presence` | 없음 | `{status:'online',...}` | ours가 실제 웹 클라이언트에 가까움 |
@@ -211,14 +211,19 @@ RESUME은 프록시를 써도 정상 동작한다. READY가 샤드별 호스트
 최적화도 유지된다. (이전 판에서는 프록시 사용 시 URL을 고정해 이 최적화를
 포기했다.)
 
-`capabilities` 8701 = `LazyUserNotes(1) | VersionedReadStates(4) |
+`capabilities` 8445 = `LazyUserNotes(1) | VersionedReadStates(4) |
 VersionedUserGuildSettings(8) | DedupeUserObjects(16) |
 PrioritizedReadyPayload(32) | MultipleGuildExperimentPopulations(64) |
-NonChannelReadStates(128) | AuthTokenRefresh(256) |
-DebounceMessageReactions(8192)`. 페이로드 형식을 바꾸는 비트는 파서에
-반영했다: 버전드 `read_state`는 `entries` 배열에서 읽고, 배열 형식도
-받아들이며, `DedupeUserObjects`의 사용자 스텁은 READY의 `users` 배열로
-수화한다(`src/live.js`).
+NonChannelReadStates(128) | DebounceMessageReactions(8192)`. 페이로드 형식을
+바꾸는 비트는 파서에 반영했다: 버전드 `read_state`는 `entries` 배열에서 읽고,
+배열 형식도 받아들이며, `DedupeUserObjects`의 사용자 스텁은 READY의 `users`
+배열로 수화한다(`src/live.js`).
+
+`AuthTokenRefresh(256)`는 뺐다. 켜면 Discord가 READY의 `auth_token`으로 새
+토큰을 내려주고 기존 토큰을 대체하는데, ttycord는 데스크톱이 소유한 토큰을
+읽기 전용으로 빌려 쓰므로 새 토큰을 되돌려 저장할 수 없다. 회전을 요청하고
+결과를 버리는 조합은 데스크톱 클라이언트를 로그아웃시키는 것으로 알려져 있다.
+discordo는 이 비트를 켜지만, 토큰을 직접 소유하지 않는 ttycord에는 맞지 않다.
 
 ### 3.5 동작
 
@@ -302,8 +307,8 @@ Discord 웹 번들을 확인한 결과 그 필드들은 Electron 데스크톱 �
    불일치 제거.
 7. Gateway 핸드셰이크에 `Origin`, `User-Agent`, `Sec-Fetch-Mode`,
    `Accept-Encoding`, `Accept-Language` 주입 및 Node의 `Accept: */*` 제거.
-8. `capabilities`를 8701로 올리고, 버전드 read state와 deduped user
-   수화를 파서에 반영.
+8. `capabilities`를 8445로 올리고, 버전드 read state와 deduped user
+   수화를 파서에 반영. `AuthTokenRefresh`는 토큰을 되돌려 쓸 수 없으므로 제외.
 9. `device: ""` 추가, 로케일 단일화(`LOCALE`, `TTYCORD_LOCALE`),
    `X-Discord-Locale`을 Discord 열거형으로 정규화(`ko-KR` → `ko`).
 10. 프록시에서 `Accept-Encoding: gzip, deflate, br, zstd`를 광고하고
@@ -345,7 +350,7 @@ Discord 웹 번들을 확인한 결과 그 필드들은 Electron 데스크톱 �
 - **HTTP 계층(REST)**: h2 + Chrome 헤더 순서 + 쿠키 jar. discordo보다 촘촘하다.
 - **신원**: UA·Client Hints·Super-Properties·TLS가 모두 Chrome 154로 일관.
   필드 구성도 Discord 웹 번들과 대조해 웹 클라이언트와 같다.
-- **Gateway 프로토콜**: `capabilities` 8701, 핸드셰이크 헤더까지 정렬,
+- **Gateway 프로토콜**: `capabilities` 8445, 핸드셰이크 헤더까지 정렬,
   RESUME도 프록시 경유로 유지. 남은 차이는 permessage-deflate 실제 처리와
   HTTP/3 정도다.
 - **기본값**: `--spoof`가 기본이라 위 계층이 별도 옵션 없이 적용된다.

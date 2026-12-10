@@ -23,7 +23,12 @@ test('HELLO triggers IDENTIFY', () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].op, 2);
   assert.equal(sent[0].d.token, 'tok');
-  assert.equal(sent[0].d.capabilities, 8701);
+  assert.equal(sent[0].d.capabilities, 8445);
+  assert.equal(
+    sent[0].d.capabilities & 256,
+    0,
+    'AUTH_TOKEN_REFRESH stays off: the borrowed token cannot be rotated',
+  );
   assert.equal(sent[0].d.compress, false);
   gateway.close();
 });

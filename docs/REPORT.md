@@ -103,7 +103,7 @@ Chrome의 h2 순서 그대로 업스트림에 전달한다.
   "op": 2,
   "d": {
     "token": "...",
-    "capabilities": 8701,
+    "capabilities": 8445,
     "properties": {
       "os": "Linux",
       "browser": "Chrome",
@@ -124,11 +124,20 @@ Chrome의 h2 순서 그대로 업스트림에 전달한다.
 }
 ```
 
-`capabilities` 8701은 현재 공식 클라이언트가 보내는 조합이다. 그중 페이로드
-형식을 바꾸는 비트는 파서에 반영했다. `VersionedReadStates`는 `read_state`를
-`{ entries: [...] }`로 보내므로 `entries`에서 읽고(배열 형식도 허용),
-`DedupeUserObjects`는 READY의 `users` 배열에 있는 사용자만 남기고 다른
+`capabilities`는 파서가 실제로 처리하는 비트만 켠 8445다. 공식 웹
+클라이언트는 여기에 더해 `USER_SETTINGS_PROTO`, `PASSIVE_GUILD_UPDATE_V2`
+등을 켜지만, 그 비트들은 READY/이벤트 형식을 바꾸므로 구현 없이 켜면 오히려
+깨진다. 페이로드 형식을 바꾸는 비트는 파서에 반영했다. `VersionedReadStates`는
+`read_state`를 `{ entries: [...] }`로 보내므로 `entries`에서 읽고(배열 형식도
+허용), `DedupeUserObjects`는 READY의 `users` 배열에 있는 사용자만 남기고 다른
 객체에서는 `id`만 보내므로 DM 수신자/멤버를 그 배열로 수화한다.
+
+`AuthTokenRefresh`(1 << 8)는 의도적으로 꺼 둔다. 이 비트를 켜면 Discord가
+READY의 `auth_token`으로 새 토큰을 내려주고, 공식 클라이언트는 그것을 저장한
+뒤 기존 토큰을 버린다. ttycord는 데스크톱 클라이언트의 토큰을 빌려 쓰고
+되돌려 쓸 수 없으므로, 회전만 요청하고 결과를 버리면 공유 토큰이 무효화된다.
+이 조합은 서드파티 클라이언트가 데스크톱 로그아웃을 유발하는 것으로 알려진
+경로라 기본값에서 제외했다.
 
 - `op 1` 하트비트(현재 sequence 전송), `op 11` ACK
 - 하트비트 후 10초 안에 ACK가 오지 않으면 좀비 연결로 판단하고 재연결한다.
@@ -438,7 +447,7 @@ X11 선택 영역을 잡았다가 클립보드 매니저에 넘긴다. GTK도 �
 - REST 헤더/JSON/429 재시도/에러 처리/ack payload
 - REST 신원이 Chrome 154 웹과 일치하는지 (UA, `Sec-Ch-Ua`, `Priority`)
 - leveldb 토큰 추출/검증 (검증 요청도 같은 브라우저 헤더 사용)
-- Gateway IDENTIFY/RESUME/READY/heartbeat/close code, `capabilities` 8701
+- Gateway IDENTIFY/RESUME/READY/heartbeat/close code, `capabilities` 8445
 - READY의 버전드 read state와 deduped user 수화
 - Gateway `urlLocked`(프록시 사용 시 resume URL 무시)
 - TLS 프록시 기동/준비 라인 파싱/조기 종료 처리

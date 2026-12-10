@@ -16,18 +16,25 @@ const RECONNECT_DELAYS = [1, 2, 3, 5, 8, 13, 20, 30];
 /**
  * Gateway capabilities advertised in IDENTIFY.
  *
- * This is the set the current official client sends (and the one discordo
- * uses): LazyUserNotes(1) | VersionedReadStates(4) |
- * VersionedUserGuildSettings(8) | DedupeUserObjects(16) |
- * PrioritizedReadyPayload(32) | MultipleGuildExperimentPopulations(64) |
- * NonChannelReadStates(128) | AuthTokenRefresh(256) |
+ * Only the bits whose payload changes this client actually parses:
+ * LazyUserNotes(1) | VersionedReadStates(4) | VersionedUserGuildSettings(8) |
+ * DedupeUserObjects(16) | PrioritizedReadyPayload(32) |
+ * MultipleGuildExperimentPopulations(64) | NonChannelReadStates(128) |
  * DebounceMessageReactions(8192).
  *
- * The payload-changing bits are handled by the parser: versioned read states
- * are read from `read_state.entries`, and `DedupeUserObjects` recipient stubs
- * are hydrated from the READY `users` array in `live.js`.
+ * `AUTH_TOKEN_REFRESH` (1 << 8) is deliberately absent. It asks Discord to
+ * return a rotated token in the READY `auth_token` field, which the official
+ * client then stores. ttycord borrows the token of the running desktop client
+ * and cannot write it back, so opting in leaves that shared token superseded:
+ * the desktop copy is what the server invalidates next. Clients that request
+ * the capability and ignore the result are a documented cause of surprise
+ * logouts, so we keep the flag off.
+ *
+ * The payload-changing bits that remain are handled by the parser: versioned
+ * read states are read from `read_state.entries`, and `DedupeUserObjects`
+ * recipient stubs are hydrated from the READY `users` array in `live.js`.
  */
-export const DEFAULT_CAPABILITIES = 8701;
+export const DEFAULT_CAPABILITIES = 8445;
 
 /** Close codes that mean "do not reconnect, the credentials are wrong". */
 export const FATAL_CLOSE_CODES = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
@@ -240,6 +247,12 @@ export class Gateway extends EventEmitter {
   handleDispatch(payload) {
     const { t, d } = payload;
     if (t === 'READY') {
+      if (typeof d?.auth_token === 'string' && d.auth_token) {
+        // We do not advertise AUTH_TOKEN_REFRESH, so this should not happen.
+        // If the server sends one anyway, note it rather than silently using a
+        // token the server considers superseded.
+        this.debug?.('gateway sent auth_token even though AUTH_TOKEN_REFRESH is off');
+      }
       this.sessionId = d?.session_id || null;
       this.resumeUrl = this.urlLocked ? null : d?.resume_gateway_url || null;
       this.userId = d?.user?.id || null;
