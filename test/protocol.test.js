@@ -129,8 +129,9 @@ test('identity is a consistent Chrome 154 web client', async () => {
   assert.equal(props.device, '');
   assert.equal(props.device_model_name, '');
   assert.equal(props.browser_user_agent, USER_AGENT);
-  // The web client's build number, not the desktop shell's.
-  assert.equal(props.client_build_number, 671535);
+  // The web client's build number, not the desktop shell's. It is refreshed at
+  // runtime, so only assert that a plausible positive number is sent.
+  assert.match(String(props.client_build_number), /^\d{6,}$/);
   // Desktop-only fields: the web client omits them entirely.
   assert.equal(props.os_arch, undefined);
   assert.equal(props.app_arch, undefined);

@@ -234,8 +234,11 @@ Only the focused split pane is loaded at startup; other panes load when focused.
   show the first frame and SVG is not rendered.
 - Guild folder order is decoded from `PreloadedUserSettings.guild_folders` when
   available; otherwise REST order is used.
-- `client_build_number` follows the Discord web build and can be overridden with
-  `DISCORD_CLIENT_BUILD_NUMBER`.
+- `client_build_number` is refreshed from `discord.com/app` on every start, cached
+  in the config for offline runs and overridable with
+  `DISCORD_CLIENT_BUILD_NUMBER`. A stale build number is a plausible reason for
+  Discord invalidating the token, so keep ttycord updated and restart it after a
+  Discord web build bump.
 
 ## Development
 

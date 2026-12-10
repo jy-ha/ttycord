@@ -4,14 +4,25 @@ import { randomUUID } from 'node:crypto';
 
 /**
  * The **web** client build number, taken from Discord's own `GLOBAL_ENV`
- * (`BUILD_NUMBER`) on discord.com/app. The desktop build (649389 at the time of
- * writing) is a different number, and sending it alongside a Chrome User-Agent
- * is a self-contradiction. Discord gates a few experiments on this value, but a
- * stale one still works for the REST and Gateway endpoints we use.
+ * (`BUILD_NUMBER`) on discord.com/app. The desktop build is a different number,
+ * and sending it alongside a Chrome User-Agent is a self-contradiction.
+ *
+ * The value changes every week or two, so `src/build-number.js` replaces it at
+ * startup with the live one and caches the result in the config. This constant
+ * is only the last-resort fallback for a first run with no network.
+ *
+ * `DISCORD_CLIENT_BUILD_NUMBER` pins the value and skips the lookup.
  */
-export const CLIENT_BUILD_NUMBER =
-  Number(process.env.DISCORD_CLIENT_BUILD_NUMBER) || 671535;
+export let CLIENT_BUILD_NUMBER =
+  Number(process.env.DISCORD_CLIENT_BUILD_NUMBER) || 690964;
 export const RELEASE_CHANNEL = 'stable';
+
+/** Replace the build number for this process (used by the startup refresh). */
+export function setClientBuildNumber(value) {
+  const number = Number(value);
+  if (Number.isInteger(number) && number > 0) CLIENT_BUILD_NUMBER = number;
+  return CLIENT_BUILD_NUMBER;
+}
 
 /**
  * Identity strategy.

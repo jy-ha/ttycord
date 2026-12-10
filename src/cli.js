@@ -4,9 +4,10 @@ import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 
 import { DiscordClient, resolveToken } from './client.js';
+import { refreshClientBuildNumber } from './build-number.js';
 import { LiveSession } from './live.js';
 import { spoofEnabled, startSpoofProxy } from './spoof.js';
-import { USER_AGENT, acceptLanguage } from './protocol/properties.js';
+import { CLIENT_BUILD_NUMBER, USER_AGENT, acceptLanguage } from './protocol/properties.js';
 import { orderGuilds } from './protocol/guild-order.js';
 import { clearConfig, configPath, loadConfig, saveConfig } from './store.js';
 import { dumpRender, debugLogger, runTui } from './tui/index.js';
@@ -129,6 +130,19 @@ async function ensureSpoof(debug) {
     `spoof proxy ${spoofSession.profile} rest=${spoofSession.restUrl} gateway=${spoofSession.gatewayUrl}`,
   );
   return spoofSession;
+}
+
+/**
+ * Align the client build number with Discord's current web build before any
+ * request goes out. Never fatal: a failed lookup falls back to the cached or
+ * baked-in value.
+ */
+async function refreshIdentity(debug) {
+  try {
+    await refreshClientBuildNumber({ debug });
+  } catch (error) {
+    debug?.(`client build number refresh failed: ${error.message}`);
+  }
 }
 
 async function connect(values, debug) {
@@ -406,6 +420,7 @@ async function cmdDoctor(values, debug) {
   const { client, resolved } = await connect(values, debug);
   console.log(`Token: ${redactToken(resolved.token)} (${resolved.source})`);
   printUser(client.me);
+  console.log(`Client build: ${CLIENT_BUILD_NUMBER}`);
 
   const guilds = await client.loadGuilds();
   const dms = await client.loadDms();
@@ -499,6 +514,11 @@ export async function main(argv = process.argv.slice(2)) {
   const debug = debugLogger(values.debug);
 
   try {
+    // Everything that talks to Discord needs the current build number. The
+    // offline preview and logout never touch the network.
+    if (command !== 'logout' && !(command === 'tui' && values.dump)) {
+      await refreshIdentity(debug);
+    }
     switch (command) {
       case 'tui':
         await cmdTui(values, debug);

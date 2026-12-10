@@ -82,6 +82,11 @@ export function loadConfig() {
     // Last channel visited in each guild, so switching servers returns to the
     // channel the user was reading instead of the first one in the list.
     lastChannels: sanitizeLastChannels(data.lastChannels),
+    // Cached Discord web build number, refreshed from discord.com/app on each
+    // run so an offline start still sends something recent.
+    clientBuildNumber: Number.isInteger(Number(data.clientBuildNumber))
+      ? Number(data.clientBuildNumber)
+      : 0,
   };
 }
 
