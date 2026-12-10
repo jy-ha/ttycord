@@ -237,6 +237,20 @@ discordo는 이 비트를 켜지만, 토큰을 직접 소유하지 않는 ttycor
 
 동작 계층은 우리 쪽이 discordo보다 명시적이고, 기능적으로 동등 이상이다.
 
+### 3.6 원격 로그인 (QR)
+
+discordo는 토큰 붙여넣기만 지원하지만, 공식 앱과 concord·ttycord는 원격
+로그인을 쓴다. ttycord는 `--qr`에서 remote-auth WebSocket v2(`?v=2`)로
+접속해 `hello` → `init`(RSA-2048 SPKI) → `nonce_proof`(OAEP-SHA256) →
+`pending_remote_init`(fingerprint 검증) → `pending_ticket` → `pending_login`
+순으로 진행한다. QR에는 `https://discord.com/ra/<fingerprint>`가 들어가고,
+fingerprint는 공개키 DER의 SHA-256(base64url, no padding)이다. ticket 교환은
+REST 로그인 헤더에 `Referer: https://discord.com/login`,
+`X-Fingerprint: <remote fingerprint>`를 붙여 `POST /api/v10/users/@me/remote-auth/login`
+으로 보낸다. Gateway 연결도 TLS 프록시를 지나므로 핸드셰이크 지문이 REST와
+일치한다. 토큰은 config(0600)에 저장되고, 회전을 요청하지 않으므로 재시작
+후에도 `logout`·비밀번호 변경·전체 기기 로그아웃 전까지 유지된다.
+
 ## 4. 다른 클라이언트와의 비교
 
 - **Vencord/BetterDiscord**: 공식 Electron 클라이언트에 주입하므로 TLS·HTTP·

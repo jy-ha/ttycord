@@ -398,6 +398,18 @@ X11 선택 영역을 잡았다가 클립보드 매니저에 넘긴다. GTK도 �
 `redactToken()`을 거쳐 `NDUyNz…RvwA`처럼 가려서 출력한다. `login`으로 저장할 때만
 설정 파일에 기록하며, TUI 기본 실행은 설정이 없으면 매번 로컬에서 읽는다.
 
+`ttycord login --qr`은 공식 모바일 앱과 같은 원격 로그인 흐름을 쓴다.
+`wss://remote-auth-gateway.discord.gg/?v=2`에 접속해 `hello` 뒤 RSA-2048
+공개키(SPKI DER)를 보내고, 서버가 보낸 nonce를 OAEP-SHA256으로 복호해
+증명한다. `pending_remote_init`의 fingerprint가 공개키 SHA-256과 일치하면
+`https://discord.com/ra/<fingerprint>`를 로컬에서 QR로 그린다. 앱이 스캔·승인하면
+`pending_ticket`의 사용자 정보를, 이어 `pending_login`의 ticket을 받아
+`POST /api/v10/users/@me/remote-auth/login`으로 교환하고 `encrypted_token`을
+복호한다. 개인키는 메모리에만 있고, 공개키와 ticket 외에는 나가지 않는다.
+토큰은 기존 `login`과 동일하게 `config.json`(0600)에 저장된다. QR 토큰은
+OAuth 액세스 토큰과 달리 고정 만료가 없고, `logout`·비밀번호 변경·전체 기기
+로그아웃·계정 제재 전까지 재시작해도 유지된다. 토큰 회전은 요청하지 않는다.
+
 ### 4.3 TLS 지문 (기본 켜짐)
 
 디스코드는 헤더 외에 TLS ClientHello(Ja3/Ja4)도 볼 수 있다. Node의 OpenSSL

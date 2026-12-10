@@ -7,6 +7,8 @@ import { DiscordClient, resolveToken } from './client.js';
 import { refreshClientBuildNumber } from './build-number.js';
 import { LiveSession } from './live.js';
 import { spoofEnabled, startSpoofProxy } from './spoof.js';
+import { RemoteAuthLogin, REMOTE_AUTH_URL } from './remote-auth.js';
+import { renderQrTerminal } from './qr.js';
 import { CLIENT_BUILD_NUMBER, USER_AGENT, acceptLanguage } from './protocol/properties.js';
 import { orderGuilds } from './protocol/guild-order.js';
 import {
@@ -45,6 +47,7 @@ Usage:
   ttycord                          run the live TUI
   ttycord tui                      run the live TUI
   ttycord login [--token T]        save a token (default: find it locally)
+  ttycord login --qr               log in by scanning a QR code with the app
   ttycord logout                   remove the saved token
   ttycord token                    show token source and account (masked)
   ttycord me                       show your account
@@ -78,6 +81,7 @@ Account action is possible, and you take that risk yourself.`;
 
 const OPTIONS = {
   token: { type: 'string' },
+  qr: { type: 'boolean', default: false },
   'no-validate': { type: 'boolean', default: false },
   limit: { type: 'string' },
   before: { type: 'string' },
@@ -224,6 +228,10 @@ function formatMessage(client, message) {
 
 // ---------------------------------------------------------------- commands
 async function cmdLogin(values, debug) {
+  if (values.qr) {
+    await cmdLoginQr(values, debug);
+    return;
+  }
   const { baseUrl, gatewayUrl } = await apiTransport(values, debug);
   const resolved = await resolveToken({
     token: values.token,
@@ -243,6 +251,64 @@ async function cmdLogin(values, debug) {
   });
   console.log(`Token saved (${resolved.source}).`);
   printUser(me);
+  console.log(`Config file: ${configPath()}`);
+}
+
+/**
+ * QR login: show a code the phone app scans, then store the token it produces.
+ *
+ * The gateway runs through the same TLS proxy as everything else, so a scan
+ * arrives from the same Chrome-shaped client that later reads messages. The
+ * token is written before the profile lookup: a successful scan should not be
+ * lost to a transient REST hiccup.
+ */
+async function cmdLoginQr(values, debug) {
+  const { spoof, baseUrl } = await apiTransport(values, debug);
+  const login = new RemoteAuthLogin({
+    restUrl: spoof ? spoof.restUrl : 'https://discord.com',
+    gatewayUrl: spoof ? `${spoof.gatewayUrl}/?v=2` : REMOTE_AUTH_URL,
+    gatewayHeaders: spoof ? { 'X-Spoof-Host': 'remote-auth-gateway.discord.gg' } : {},
+    debug,
+  });
+
+  const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+  login.on('status', ({ message }) => console.error(message));
+  login.on('qr', ({ modules }) => {
+    console.log('');
+    console.log(renderQrTerminal(modules, { color }));
+    console.log('');
+    console.log('Scan with the Discord mobile app: User Settings > Scan QR Code.');
+  });
+
+  const onInterrupt = () => login.cancel();
+  process.once('SIGINT', onInterrupt);
+  let token;
+  try {
+    token = await login.start();
+  } finally {
+    process.removeListener('SIGINT', onInterrupt);
+  }
+
+  if (!token) {
+    console.log('Login cancelled.');
+    return;
+  }
+
+  saveConfig({ token, tokenType: 'user' });
+  console.log('Token saved (QR login).');
+
+  const client = new DiscordClient({ token, debug, baseUrl });
+  try {
+    const me = await client.login();
+    saveConfig({
+      userId: me.id,
+      username: me.username,
+      globalName: me.global_name || '',
+    });
+    printUser(me);
+  } catch (error) {
+    console.error(`warning: could not fetch the account profile: ${error.message}`);
+  }
   console.log(`Config file: ${configPath()}`);
 }
 

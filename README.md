@@ -61,9 +61,22 @@ ttycord resolves the token in this order:
 ```bash
 ttycord login                 # find a local token, validate and save it
 ttycord login --token "..."   # or supply one directly
+ttycord login --qr            # scan a QR code with the Discord mobile app
 ttycord token                 # show the source and account (token masked)
 ttycord logout                # delete the saved token
 ```
+
+`--qr` opens Discord's remote-auth gateway, draws a QR code in the terminal and
+waits. In the mobile app open **User Settings → Scan QR Code**, scan the terminal
+and confirm the login prompt. ttycord receives an encrypted ticket, exchanges it
+for a token over REST, and writes it to the config file. The token never appears
+in the terminal, and the RSA key used for the handshake exists only in memory.
+
+A token obtained this way has no fixed expiry. It stays valid across restarts
+until you run `ttycord logout`, change the Discord password, use "Log Out All
+Devices", or the account is actioned. ttycord deliberately does not request
+token rotation from the gateway, so the stored token is not replaced behind its
+back.
 
 Saved token files are created with mode `0600`. Set `TTYCORD_CONFIG_DIR` to move
 the config directory, or `TTYCORD_TOKEN_DIRS` (colon-separated) to change where
@@ -208,6 +221,12 @@ Only the focused split pane is loaded at startup; other panes load when focused.
   issues an anonymous `X-Fingerprint`. ttycord keeps both, learns the
   `installation_id` from the gateway READY payload, and reuses them like the web
   client does. They live in `~/.config/ttycord/session.json` with mode `0600`.
+- **QR login** (`ttycord login --qr`): a WebSocket to
+  `wss://remote-auth-gateway.discord.gg/?v=2` proves ownership of a new RSA-2048
+  key by decrypting a nonce (RSA-OAEP-SHA256), shows
+  `https://discord.com/ra/<fingerprint>` as a local QR code, and exchanges the
+  ticket the phone sends back for the encrypted token. The public key is the only
+  thing sent; the private key and token stay local.
 - **TLS fingerprint**: the Go helper in `spoof-proxy/` listens on loopback and
   makes only the upstream connections with `bogdanfinn/tls-client` using a
   Chrome 154 profile. REST uses HTTP/2; the Gateway WebSocket is proxied over
@@ -251,7 +270,7 @@ Only the focused split pane is loaded at startup; other panes load when focused.
 ## Development
 
 ```bash
-npm test                 # offline test suite (358 tests)
+npm test                 # offline test suite (371 tests)
 npm run dump             # render the TUI to text
 npm run build:proxy      # build the Go TLS helper
 ```
@@ -262,6 +281,8 @@ Layout:
 bin/ttycord.js             entry point
 src/cli.js                 CLI commands
 src/client.js              REST wrapper and token resolution
+src/remote-auth.js         QR remote login (remote-auth gateway)
+src/qr.js                  dependency-free QR encoder and terminal renderer
 src/live.js                gateway events to UI events
 src/protocol/              REST, gateway, identity, guild order
 src/tui/                   renderer, layout, app state, images, input
