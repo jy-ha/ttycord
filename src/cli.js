@@ -46,8 +46,9 @@ const USAGE = `ttycord ${VERSION} — unofficial Discord terminal client
 Usage:
   ttycord                          run the live TUI
   ttycord tui                      run the live TUI
-  ttycord login [--token T]        save a token (default: find it locally)
-  ttycord login --qr               log in by scanning a QR code with the app
+  ttycord login                    log in by scanning a QR code
+  ttycord login --token T          save a token directly
+  ttycord login --local            find a token in the desktop client
   ttycord logout                   remove the saved token
   ttycord token                    show token source and account (masked)
   ttycord me                       show your account
@@ -82,6 +83,7 @@ Account action is possible, and you take that risk yourself.`;
 const OPTIONS = {
   token: { type: 'string' },
   qr: { type: 'boolean', default: false },
+  local: { type: 'boolean', default: false },
   'no-validate': { type: 'boolean', default: false },
   limit: { type: 'string' },
   before: { type: 'string' },
@@ -227,8 +229,23 @@ function formatMessage(client, message) {
 }
 
 // ---------------------------------------------------------------- commands
+
+/**
+ * How `ttycord login` should obtain a token.
+ *
+ * QR is the default: it is the one path that does not depend on the desktop
+ * client's on-disk token. `--token`/`DISCORD_TOKEN` and `--local` are explicit
+ * opt-outs, and `--qr` still wins when both are given.
+ */
+export function loginMode({ token = '', qr = false, local = false } = {}, env = process.env) {
+  if (qr) return 'qr';
+  if (String(token || '').trim() || String(env.DISCORD_TOKEN || '').trim()) return 'token';
+  if (local) return 'local';
+  return 'qr';
+}
+
 async function cmdLogin(values, debug) {
-  if (values.qr) {
+  if (loginMode(values) === 'qr') {
     await cmdLoginQr(values, debug);
     return;
   }

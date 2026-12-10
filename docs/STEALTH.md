@@ -240,8 +240,8 @@ discordo는 이 비트를 켜지만, 토큰을 직접 소유하지 않는 ttycor
 ### 3.6 원격 로그인 (QR)
 
 discordo는 토큰 붙여넣기만 지원하지만, 공식 앱과 concord·ttycord는 원격
-로그인을 쓴다. ttycord는 `--qr`에서 remote-auth WebSocket v2(`?v=2`)로
-접속해 `hello` → `init`(RSA-2048 SPKI) → `nonce_proof`(OAEP-SHA256) →
+로그인을 쓴다. ttycord는 `ttycord login`의 기본 경로에서 remote-auth
+WebSocket v2(`?v=2`)로 접속해 `hello` → `init`(RSA-2048 SPKI) → `nonce_proof`(OAEP-SHA256) →
 `pending_remote_init`(fingerprint 검증) → `pending_ticket` → `pending_login`
 순으로 진행한다. QR에는 `https://discord.com/ra/<fingerprint>`가 들어가고,
 fingerprint는 공개키 DER의 SHA-256(base64url, no padding)이다. ticket 교환은

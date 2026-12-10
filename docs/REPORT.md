@@ -398,7 +398,8 @@ X11 선택 영역을 잡았다가 클립보드 매니저에 넘긴다. GTK도 �
 `redactToken()`을 거쳐 `NDUyNz…RvwA`처럼 가려서 출력한다. `login`으로 저장할 때만
 설정 파일에 기록하며, TUI 기본 실행은 설정이 없으면 매번 로컬에서 읽는다.
 
-`ttycord login --qr`은 공식 모바일 앱과 같은 원격 로그인 흐름을 쓴다.
+`ttycord login`은 기본적으로 공식 모바일 앱과 같은 원격 로그인 흐름을 쓴다
+(`--local`은 기존 leveldb 탐색, `--token`은 직접 입력).
 `wss://remote-auth-gateway.discord.gg/?v=2`에 접속해 `hello` 뒤 RSA-2048
 공개키(SPKI DER)를 보내고, 서버가 보낸 nonce를 OAEP-SHA256으로 복호해
 증명한다. `pending_remote_init`의 fingerprint가 공개키 SHA-256과 일치하면

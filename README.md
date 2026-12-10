@@ -59,18 +59,20 @@ ttycord resolves the token in this order:
 4. The local Discord desktop client's `Local Storage/leveldb` (read-only)
 
 ```bash
-ttycord login                 # find a local token, validate and save it
-ttycord login --token "..."   # or supply one directly
-ttycord login --qr            # scan a QR code with the Discord mobile app
+ttycord login                 # scan a QR code with the Discord mobile app
+ttycord login --token "..."   # save a token directly
+ttycord login --local         # find a token in the desktop client's leveldb
 ttycord token                 # show the source and account (token masked)
 ttycord logout                # delete the saved token
 ```
 
-`--qr` opens Discord's remote-auth gateway, draws a QR code in the terminal and
-waits. In the mobile app open **User Settings → Scan QR Code**, scan the terminal
-and confirm the login prompt. ttycord receives an encrypted ticket, exchanges it
-for a token over REST, and writes it to the config file. The token never appears
-in the terminal, and the RSA key used for the handshake exists only in memory.
+`ttycord login` opens Discord's remote-auth gateway, draws a QR code in the
+terminal and waits. In the mobile app open **User Settings → Scan QR Code**, scan
+the terminal and confirm the login prompt. ttycord receives an encrypted ticket,
+exchanges it for a token over REST, and writes it to the config file. The token
+never appears in the terminal, and the RSA key used for the handshake exists only
+in memory. Pass `--local` to keep the old behaviour of reading the desktop
+client's leveldb instead.
 
 A token obtained this way has no fixed expiry. It stays valid across restarts
 until you run `ttycord logout`, change the Discord password, use "Log Out All
@@ -221,7 +223,7 @@ Only the focused split pane is loaded at startup; other panes load when focused.
   issues an anonymous `X-Fingerprint`. ttycord keeps both, learns the
   `installation_id` from the gateway READY payload, and reuses them like the web
   client does. They live in `~/.config/ttycord/session.json` with mode `0600`.
-- **QR login** (`ttycord login --qr`): a WebSocket to
+- **QR login** (`ttycord login`): a WebSocket to
   `wss://remote-auth-gateway.discord.gg/?v=2` proves ownership of a new RSA-2048
   key by decrypting a nonce (RSA-OAEP-SHA256), shows
   `https://discord.com/ra/<fingerprint>` as a local QR code, and exchanges the
@@ -270,7 +272,7 @@ Only the focused split pane is loaded at startup; other panes load when focused.
 ## Development
 
 ```bash
-npm test                 # offline test suite (371 tests)
+npm test                 # offline test suite (373 tests)
 npm run dump             # render the TUI to text
 npm run build:proxy      # build the Go TLS helper
 ```
